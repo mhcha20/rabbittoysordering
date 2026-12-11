@@ -52,6 +52,43 @@ function resizeImage(file, max = 900) {
   });
 }
 
+// PDF receipts: draw each page as a JPEG in the browser (pdf.js), so everything downstream still sees images.
+const PDFJS = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/';
+let pdfjsLib = null;
+async function pdfToImages(file, max, limit) {
+  if (!pdfjsLib) {
+    pdfjsLib = await import(PDFJS + 'pdf.min.mjs');
+    pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS + 'pdf.worker.min.mjs';
+  }
+  const pdf = await pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
+  const out = [];
+  for (let n = 1; n <= Math.min(pdf.numPages, limit); n++) {
+    const page = await pdf.getPage(n);
+    const v1 = page.getViewport({ scale: 1 });
+    const viewport = page.getViewport({ scale: Math.min(3, max / Math.max(v1.width, v1.height)) });
+    const c = document.createElement('canvas');
+    c.width = Math.round(viewport.width); c.height = Math.round(viewport.height);
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+    await page.render({ canvasContext: ctx, viewport }).promise;
+    out.push(c.toDataURL('image/jpeg', 0.85));
+  }
+  return out;
+}
+const isPdf = (f) => f.type === 'application/pdf' || /\.pdf$/i.test(f.name);
+// Images and PDFs (one image per page), at most `limit` pictures in all.
+async function filesToImages(files, max, limit = 6) {
+  const out = [];
+  for (const f of files) {
+    if (out.length >= limit) break;
+    try {
+      if (isPdf(f)) out.push(...await pdfToImages(f, max, limit - out.length));
+      else out.push(await resizeImage(f, max));
+    } catch { alert('無法讀取檔案：' + f.name); }
+  }
+  return out;
+}
+
 // Group pickup / delivery text by its main part, e.g. "日本國內配送 (Amazon Pay)" -> "日本國內配送".
 const pickupKey = (d) => String(d || '').split(/\s*[（(]/)[0].trim() || '未填寫';
 
@@ -316,10 +353,9 @@ $('#photoFile').onchange = async (e) => {
 $('#shotFile').onchange = async (e) => {
   editing.orderShots = editing.orderShots || [];
   const added = [];
-  for (const file of e.target.files) {
-    try { const img = await resizeImage(file, 1800); editing.orderShots.push(img); added.push(img); } catch { alert('無法讀取圖片：' + file.name); }
-  }
-  e.target.value = ''; renderThumbs();
+  const files = [...e.target.files]; e.target.value = '';
+  for (const img of await filesToImages(files, 1800, 12)) { editing.orderShots.push(img); added.push(img); }
+  renderThumbs();
   if (added.length) readShots();
 };
 $('#shotRead').onclick = () => readShots();
@@ -511,11 +547,12 @@ function openNextDraft() {
 }
 $('#dlg').addEventListener('close', () => { if (aiQueue.length) setTimeout(openNextDraft, 200); });
 $('#aiFile').onchange = async (e) => {
-  const files = [...e.target.files].slice(0, 6); e.target.value = '';
+  const files = [...e.target.files]; e.target.value = '';
   if (!files.length) return;
   $('#aiBusy').showModal();
   try {
-    const images = await Promise.all(files.map((f) => resizeImage(f, 1800)));
+    const images = await filesToImages(files, 1800);
+    if (!images.length) { $('#aiBusy').close(); return; }
     const result = await api('POST', '/api/ai/parse', { images });
     $('#aiBusy').close();
     startDrafts(result, images, { asOrder: true });
@@ -733,13 +770,14 @@ $('#cartResult').addEventListener('click', async (e) => {
 let rcpt = null; // { r, images }
 const liveWishes = () => items.filter((i) => kindOf(i) === 'wish' && i.status !== '已放棄');  // 搶唔到 included: a receipt may prove it was bought after all
 $('#receiptFile').onchange = async (e) => {
-  const files = [...e.target.files].slice(0, 6); e.target.value = '';
+  const files = [...e.target.files]; e.target.value = '';
   if (!files.length) return;
   const busyTxt = $('#aiBusy').querySelector('b'); const old = busyTxt.textContent;
   busyTxt.textContent = 'AI 讀緊收據，對返你嘅想預訂商品…';
   $('#aiBusy').showModal();
   try {
-    const images = await Promise.all(files.map((f) => resizeImage(f, 1800)));
+    const images = await filesToImages(files, 1800);
+    if (!images.length) { $('#aiBusy').close(); return; }
     const r = await api('POST', '/api/ai/receipt', { images, candidates: liveWishes().map((i) => ({ id: i.id, name: i.name, platform: i.platform })) });
     $('#aiBusy').close();
     if (!r.lines?.length) { alert('收據入面搵唔到商品。' + (r.summary || '')); return; }

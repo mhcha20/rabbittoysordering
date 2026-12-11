@@ -10,10 +10,10 @@
 <header class="top">
   <h1>🐰 預訂商品記錄</h1>
   <div class="actions">
-    <label class="btn primary" id="aiFileBtn">📷 截圖自動新增<input type="file" id="aiFile" accept="image/*" multiple hidden></label>
+    <label class="btn primary" id="aiFileBtn">📷 截圖自動新增<input type="file" id="aiFile" accept="image/*,application/pdf,.pdf" multiple hidden></label>
     <button id="btnLink" class="primary" hidden>🔗 貼連結新增</button>
     <button id="btnCart" hidden>🛒 一次過買</button>
-    <label class="btn" id="receiptBtn" hidden>🧾 上傳收據落單<input type="file" id="receiptFile" accept="image/*" multiple hidden></label>
+    <label class="btn" id="receiptBtn" hidden>🧾 上傳收據落單<input type="file" id="receiptFile" accept="image/*,application/pdf,.pdf" multiple hidden></label>
     <button id="btnAdd">＋ 手動新增</button>
     <button id="btnTg" title="Telegram 通知">🔔 通知</button>
     <button id="btnExport">匯出備份</button>
@@ -67,7 +67,7 @@
       <div id="shotPreview" class="thumbs"></div>
       <p id="shotStatus" class="shotStatus" hidden></p>
       <div class="photoBtns">
-        <label class="btn">🧾 上傳訂單截圖<input type="file" id="shotFile" accept="image/*" multiple hidden></label>
+        <label class="btn">🧾 上傳訂單截圖<input type="file" id="shotFile" accept="image/*,application/pdf,.pdf" multiple hidden></label>
         <button type="button" id="shotRead" hidden>🔍 由截圖讀資料</button>
       </div>
     </div>
