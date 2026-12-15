@@ -179,4 +179,35 @@ async function findSiblings(url) {
   return { base, items };
 }
 
-module.exports = { buildCart, parseLink, findSiblings, commonRun, HEADERS };
+// Newest products of a Shopify shop, for picking at a launch: today's (Japan date) new-release and
+// restock collections first (ちいかわマーケット names them <YYYYMMDD> and re<YYYYMMDD>), then the newest 250.
+async function latestProducts(raw) {
+  let origin;
+  try { origin = new URL(/^https?:\/\//.test(String(raw || '')) ? raw : 'https://' + (raw || 'chiikawamarket.jp')).origin; } catch { return { ok: false, error: '網址唔啱' }; }
+  const day = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10).replace(/-/g, '');
+  const read = async (path, tag) => {
+    try {
+      const r = await get(`${origin}${path}`, 'application/json');
+      if (!r.ok) return [];
+      const j = await r.json();
+      return (j.products || []).map((p) => {
+        const v = (p.variants || []).find((x) => x.available) || (p.variants || [])[0] || {};
+        return { url: `${origin}/products/${p.handle}`, title: p.title, image: fixImg((p.images || [])[0]?.src || ''),
+          variantId: v.id, available: !!v.available, price: Number(v.price) || null, publishedAt: p.published_at || '', tag,
+          manyVariants: (p.variants || []).length > 1 };
+      });
+    } catch { return []; }
+  };
+  const [fresh, re, all] = await Promise.all([
+    read(`/collections/${day}/products.json?limit=250`, '今日新品'),
+    read(`/collections/re${day}/products.json?limit=250`, '今日再販'),
+    read('/products.json?limit=250', ''),
+  ]);
+  if (!fresh.length && !re.length && !all.length) return { ok: false, error: '讀唔到呢間店嘅商品（可能唔係 Shopify 店）' };
+  const seen = new Set(); const products = [];
+  const newest = all.sort((a, b) => String(b.publishedAt).localeCompare(String(a.publishedAt))).slice(0, 80);
+  for (const p of [...re, ...fresh, ...newest]) if (!seen.has(p.url)) { seen.add(p.url); products.push(p); }
+  return { ok: true, shop: new URL(origin).hostname, origin, day, products };
+}
+
+module.exports = { latestProducts, buildCart, parseLink, findSiblings, commonRun, HEADERS };

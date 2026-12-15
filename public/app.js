@@ -632,7 +632,7 @@ function addSiblingDrafts(result, link, { picked, self }) {
 }
 // ---------- buy all at once (Shopify cart link) ----------
 const isProductUrl = (u) => /^https:\/\/[^/]+\/.*products\/[^/?#]+/.test(u || '');
-const cartChecked = () => [...document.querySelectorAll('#cartPick [data-cart]:checked')];
+const cartChecked = () => [...document.querySelectorAll('#cartPick [data-cart]:checked, #latestPick [data-url]:checked')];
 function cartCount() {
   const n = cartChecked().reduce((a, c) => a + (parseInt(c.closest('.cartRow').querySelector('.qty b').textContent, 10) || 1), 0);
   $('#cartGo').textContent = n ? `砌連結（${n} 件）` : '砌購物車連結';
@@ -645,6 +645,7 @@ $('#btnCart').onclick = () => {
   $('#cartPick').innerHTML = wishes.length ? wishes.map((i) => cartRowHtml(i)).join('')
     : '<p class="meta" id="cartNone">想預訂入面未有 ちいかわマーケット 呢類商品連結。喺下面貼連結撳「＋ 加入」就得。</p>';
   $('#cartUrl').value = '';
+  $('#latestBox').hidden = true; $('#latestPick').innerHTML = '';
   $('#cartResult').hidden = true; $('#cartResult').innerHTML = '';
   cartCount();
   $('#cartDlg').showModal();
@@ -721,6 +722,49 @@ $('#cartAll').onclick = () => {
   boxes.forEach((b) => { b.checked = on; });
   cartCount();
 };
+// 「📡 睇店舖最新上架」: today's new / restock collections and the newest products, to tick at a launch.
+const yen = (n) => (n ? ` ¥${Number(n).toLocaleString('en-US')}` : '');
+$('#latestBtn').onclick = async () => {
+  const typed = $('#cartUrl').value.trim();
+  const shop = /^https?:\/\//.test(typed) ? typed : 'https://chiikawamarket.jp';
+  const btn = $('#latestBtn');
+  btn.disabled = true; btn.textContent = '睇緊…';
+  try {
+    const r = await api('POST', '/api/shop/latest', { shop });
+    if (!r.ok) throw new Error(r.error);
+    const kept = new Set([...document.querySelectorAll('#latestPick [data-url]:checked')].map((c) => c.dataset.url));
+    $('#latestHead').textContent = `最新上架（${r.shop}，${r.products.length} 件）`;
+    $('#latestPick').innerHTML = r.products.map((p) => `
+    <div class="cartRow${p.available ? '' : ' soldout'}">
+      <label class="cartTap"><input type="checkbox" data-url="${esc(p.url)}"${kept.has(p.url) ? ' checked' : ''}>
+        ${p.image ? `<img src="${esc(p.image)}" alt="" loading="lazy">` : '<span class="noimg">🐰</span>'}
+        <span class="cartName">${p.tag ? `<span class="tag">${esc(p.tag)}</span>` : ''}${esc(p.title)}<small>${p.available ? '有貨' : '未有貨／賣晒'}${yen(p.price)}${p.manyVariants ? '・有幾款' : ''}</small></span>
+      </label>
+      <span class="qty"><button type="button" data-step="-1" aria-label="減少">−</button><b>1</b><button type="button" data-step="1" aria-label="增加">＋</button></span>
+      <a class="small" href="${esc(p.url)}" target="_blank" rel="noopener" aria-label="打開商品頁">↗</a>
+    </div>`).join('') || '<p class="meta">搵唔到商品。</p>';
+    $('#latestBox').hidden = false;
+    $('#latestBox').scrollIntoView({ block: 'start', behavior: 'smooth' });
+    cartCount();
+  } catch (err) {
+    let msg = err.message || String(err);
+    try { msg = JSON.parse(msg.replace(/^\d+ /, '')).error || msg; } catch { /* plain */ }
+    alert('睇唔到：' + msg);
+  } finally { btn.disabled = false; btn.textContent = '📡 再睇一次最新上架'; }
+};
+$('#latestOnly').onclick = () => {
+  const on = $('#latestBox').classList.toggle('onlyStock');
+  $('#latestOnly').textContent = on ? '顯示全部' : '只睇有貨';
+};
+$('#latestPick').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-step]');
+  if (!b) return;
+  const n = b.parentElement.querySelector('b');
+  n.textContent = Math.max(1, Math.min(99, (parseInt(n.textContent, 10) || 1) + Number(b.dataset.step)));
+  b.closest('.cartRow').querySelector('[data-url]').checked = true;
+  cartCount();
+});
+$('#latestPick').addEventListener('change', cartCount);
 $('#cartPick').addEventListener('click', (e) => {
   const drop = e.target.closest('[data-drop]');
   if (drop) { cartDrop(drop.dataset.drop, drop.closest('.cartRow')); return; }
@@ -735,7 +779,7 @@ $('#cartPick').addEventListener('change', cartCount);
 $('#cartForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   const lines = cartChecked().map((c) => ({
-    url: items.find((x) => x.id === c.dataset.cart)?.orderUrl,
+    url: c.dataset.url || items.find((x) => x.id === c.dataset.cart)?.orderUrl,
     qty: c.closest('.cartRow').querySelector('.qty b').textContent,
   })).filter((l) => l.url);
   if (!lines.length) { alert('請剔選最少一件商品'); return; }
