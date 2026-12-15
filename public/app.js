@@ -631,7 +631,8 @@ function addSiblingDrafts(result, link, { picked, self }) {
   result.summary = `${result.summary || ''}\n另外加咗同系列 ${picked.length} 款，會逐件打開俾你檢查。`.trim();
 }
 // ---------- buy all at once (Shopify cart link) ----------
-const isProductUrl = (u) => /^https:\/\/[^/]+\/.*products\/[^/?#]+/.test(u || '');
+// ちいかわぽけっと has no cart links, so its wishes stay out of the one-click list.
+const isProductUrl = (u) => /^https:\/\/[^/]+\/.*products\/[^/?#]+/.test(u || '') && !/chiikawa-pocket-goods-store\.com/.test(u);
 const cartChecked = () => [...document.querySelectorAll('#cartPick [data-cart]:checked, #latestPick [data-url]:checked')];
 function cartCount() {
   const n = cartChecked().reduce((a, c) => a + (parseInt(c.closest('.cartRow').querySelector('.qty b').textContent, 10) || 1), 0);
@@ -736,11 +737,12 @@ $('#latestBtn').onclick = async (ev) => {
     $('#latestHead').textContent = `最新上架（${r.shop}，${r.products.length} 件）`;
     $('#latestOnly').hidden = !!r.noCart;
     $('#latestPick').innerHTML = r.noCart ? r.products.map((p) => `
-    <a class="cartRow linkRow" href="${esc(p.url)}" target="_blank" rel="noopener">
-      <span class="cartTap">${p.image ? `<img src="${esc(p.image)}" alt="" loading="lazy">` : '<span class="noimg">🐰</span>'}
-        <span class="cartName">${esc(p.title)}</span></span>
-      <span class="go">${p.price ? `¥${Number(p.price).toLocaleString('en-US')} ` : ''}開 ↗</span>
-    </a>`).join('') || '<p class="meta">搵唔到商品。</p>' : r.products.map((p) => `
+    <div class="cartRow linkRow">
+      <a class="cartTap" href="${esc(p.url)}" target="_blank" rel="noopener">${p.image ? `<img src="${esc(p.image)}" alt="" loading="lazy">` : '<span class="noimg">🐰</span>'}
+        <span class="cartName">${esc(p.title)}<small>${p.price ? `¥${Number(p.price).toLocaleString('en-US')} ` : ''}開 ↗</small></span></a>
+      ${wishByUrl(p.url) ? '<span class="wishAdded">★ 已加</span>'
+        : `<button type="button" class="small wishAdd" data-wish="${esc(JSON.stringify({ url: p.url, title: p.title, image: p.image, price: p.price }))}">☆ 想預訂</button>`}
+    </div>`).join('') || '<p class="meta">搵唔到商品。</p>' : r.products.map((p) => `
     <div class="cartRow${p.available ? '' : ' soldout'}">
       <label class="cartTap"><input type="checkbox" data-url="${esc(p.url)}"${kept.has(p.url) ? ' checked' : ''}>
         ${p.image ? `<img src="${esc(p.image)}" alt="" loading="lazy">` : '<span class="noimg">🐰</span>'}
@@ -790,7 +792,23 @@ $('#latestOnly').onclick = () => {
   const on = $('#latestBox').classList.toggle('onlyStock');
   $('#latestOnly').textContent = on ? '顯示全部' : '只睇有貨';
 };
+const wishByUrl = (url) => items.find((x) => kindOf(x) === 'wish' && x.status !== '已放棄' && (x.orderUrl || '').replace(/\/$/, '') === url.replace(/\/$/, ''));
+// 「☆ 加入想預訂」 on a ちいかわぽけっと row: save it as a wish so reminders and launch links cover it.
+async function addWishFromLatest(btn) {
+  const p = JSON.parse(btn.dataset.wish);
+  if (wishByUrl(p.url)) { btn.outerHTML = '<span class="wishAdded">★ 已加</span>'; return; }
+  btn.disabled = true; btn.textContent = '加緊…';
+  const draft = { ...blankItem('wish'), name: p.title, platform: 'ちいかわぽけっとグッズストア', orderUrl: p.url,
+    price: p.price || 0, photos: p.image ? [p.image] : [] };
+  try {
+    const { item } = await api('PUT', '/api/items/' + encodeURIComponent(draft.id), draft);
+    items.push(item); render();
+    btn.outerHTML = '<span class="wishAdded">★ 已加</span>';
+  } catch (err) { btn.disabled = false; btn.textContent = '☆ 想預訂'; showError(err); }
+}
 $('#latestPick').addEventListener('click', (e) => {
+  const w = e.target.closest('[data-wish]');
+  if (w) { addWishFromLatest(w); return; }
   const b = e.target.closest('[data-step]');
   if (!b) return;
   const n = b.parentElement.querySelector('b');
