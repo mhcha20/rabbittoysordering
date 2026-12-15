@@ -724,7 +724,7 @@ $('#cartAll').onclick = () => {
 };
 // 「📡 睇店舖最新上架」: today's new / restock collections and the newest products, to tick at a launch.
 const yen = (n) => (n ? ` ¥${Number(n).toLocaleString('en-US')}` : '');
-$('#latestBtn').onclick = async () => {
+$('#latestBtn').onclick = async (ev) => {
   const typed = $('#cartUrl').value.trim();
   const shop = /^https?:\/\//.test(typed) ? typed : 'https://chiikawamarket.jp';
   const btn = $('#latestBtn');
@@ -744,13 +744,38 @@ $('#latestBtn').onclick = async () => {
       <a class="small" href="${esc(p.url)}" target="_blank" rel="noopener" aria-label="打開商品頁">↗</a>
     </div>`).join('') || '<p class="meta">搵唔到商品。</p>';
     $('#latestBox').hidden = false;
-    $('#latestBox').scrollIntoView({ block: 'start', behavior: 'smooth' });
+    if (!ev?.quiet) $('#latestBox').scrollIntoView({ block: 'start', behavior: 'smooth' });
     cartCount();
   } catch (err) {
     let msg = err.message || String(err);
     try { msg = JSON.parse(msg.replace(/^\d+ /, '')).error || msg; } catch { /* plain */ }
     alert('睇唔到：' + msg);
   } finally { btn.disabled = false; btn.textContent = '📡 再睇一次最新上架'; }
+};
+// 「🔄 重新整理」: launches often show the product page as not-for-sale first, then open it a moment later.
+// Ask the shop again for every wish row (and the newest listings, if open) and show 有貨 / 未開賣 on each.
+$('#cartRefresh').onclick = async () => {
+  const btn = $('#cartRefresh');
+  const rows = [...document.querySelectorAll('#cartPick [data-cart]')].map((c) => ({ c, url: items.find((x) => x.id === c.dataset.cart)?.orderUrl })).filter((r) => r.url);
+  btn.disabled = true; btn.textContent = '睇緊…';
+  try {
+    const jobs = [];
+    if (!$('#latestBox').hidden) jobs.push($('#latestBtn').onclick({ quiet: true }));
+    if (rows.length) {
+      jobs.push(api('POST', '/api/cart', { lines: rows.map((r) => ({ url: r.url, qty: 1 })) }).then((r) => {
+        r.items.forEach((it, k) => {
+          const name = rows[k].c.closest('.cartRow').querySelector('.cartName');
+          let tag = name.querySelector('.stock');
+          if (!tag) { tag = document.createElement('em'); name.append(tag); }
+          tag.className = 'stock ' + (it.ok && it.available !== false ? 'ok' : 'no');
+          tag.textContent = !it.ok ? '❌ 搵唔到' : it.available === false ? '⏳ 未開賣／冇貨' : `✅ 有貨${yen(it.price)}`;
+        });
+      }));
+    }
+    await Promise.all(jobs);
+    const t = new Date().toTimeString().slice(0, 8);
+    btn.textContent = `🔄 ${t}`;
+  } catch (err) { alert('重新整理唔到：' + (err.message || err)); btn.textContent = '🔄 重新整理'; } finally { btn.disabled = false; }
 };
 $('#latestOnly').onclick = () => {
   const on = $('#latestBox').classList.toggle('onlyStock');

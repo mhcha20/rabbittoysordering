@@ -7,7 +7,7 @@
 - **訂單**：平台、訂單號、商品、數量、價錢／運費（HKD／JPY／CNY／TWD／USD）、出貨日、取貨／送貨地點、狀態（待確認／已下單／已確認／已發貨／已收貨／已取消）、備註、多張相片（可左右掃）、預訂網址（🛒）。
 - **截圖入單**：上載訂單截圖，Claude 讀圖、仔細抄訂單號、上網搵產品頁同相片（`/api/ai/parse`）。
 - **想預訂（wishlist）**：貼連結，AI 搵商品資料、開賣／截止時間（轉香港時間），睇埋帖文預覽圖（登入牆帖文都認到）（`/api/ai/link`）。
-- **一次過買**（想預訂分頁「🛒 一次過買」）：剔選／貼 Shopify 商品連結（例如 ちいかわマーケット），伺服器讀 `/products/<handle>.js` 攞 variant id，砌 `https://店/cart/id:qty,id:qty` 連結，一撳直接去付款頁（`cart.js`，`POST /api/cart`）。視窗內「＋ 加入」貼連結會即時加卡並存入想預訂。「📡 睇店舖最新上架」（`POST /api/shop/latest`，`cart.js` `latestProducts`）：今日（日本日期）`/collections/<YYYYMMDD>`（新品）、`/collections/re<YYYYMMDD>`（再販）＋最新 80 件，剔咗直接一齊砌購物車連結（唔存入想預訂）；預設 ちいかわマーケット，貼咗其他 Shopify 店連結就睇嗰間。
+- **一次過買**（想預訂分頁「🛒 一次過買」）：剔選／貼 Shopify 商品連結（例如 ちいかわマーケット），伺服器讀 `/products/<handle>.js` 攞 variant id，砌 `https://店/cart/id:qty,id:qty` 連結，一撳直接去付款頁（`cart.js`，`POST /api/cart`）。視窗內「＋ 加入」貼連結會即時加卡並存入想預訂。「📡 睇店舖最新上架」（`POST /api/shop/latest`，`cart.js` `latestProducts`）：今日（日本日期）`/collections/<YYYYMMDD>`（新品）、`/collections/re<YYYYMMDD>`（再販）＋最新 80 件，剔咗直接一齊砌購物車連結（唔存入想預訂）；「想預訂嘅商品」標題旁「🔄 重新整理」重新問店舖每件有冇貨（✅ 有貨／⏳ 未開賣），最新上架打開咗就一齊更新；預設 ちいかわマーケット，貼咗其他 Shopify 店連結就睇嗰間。
 - **同系列其他款**：「🔗 貼連結新增」貼 Shopify 商品連結時，先 `POST /api/shop/siblings`（`cart.js` `findSiblings`：同名去尾括號，搵連結 collection（或商品日期 tag）嘅 products.json＋`/en/search/suggest.json`；同一批新品入面名有一大段相同嘅列做「可能同系列」預設唔剔），彈視窗揀；AI 只讀原連結，其他款複製草稿換名、相、價錢、連結。
 - **編輯視窗上載訂單截圖**：自動讀（`/api/ai/receipt`，唔上網，快）訂單編號、日期、店舖、該件商品單價／數量；多件同單嘅運費寫入備註。
 - **收據落單**（想預訂分頁「🧾 上傳收據落單」）：一張收據讀晒所有商品，AI 對返想預訂（`/api/ai/receipt` 帶 `candidates`，每行 `matchId`），確認視窗可改配對，剔咗嘅一次過轉做訂單（已下單；全單運費記第一件；收據相共用同一個檔）；想預訂冇嘅可新增訂單。
