@@ -86,6 +86,16 @@ function createLaunchWatch({ dataDir, getItems, notify }) {
     });
   }
 
+  // The wish's own product page, read directly: a restock of an older product is often not among the newest 250.
+  async function shopifyProduct(origin, handle) {
+    if (state.shopify[origin] === false) return null;
+    const r = await get(`${origin}/products/${handle}.js`, 'application/json').catch(() => null);
+    const j = r?.ok ? await r.json().catch(() => null) : null;
+    if (!j || !Array.isArray(j.variants)) return null;
+    const v = j.variants.find((x) => x.available) || j.variants[0] || {};
+    return { url: `${origin}/products/${j.handle || handle}`, title: j.title, variantId: v.id, available: !!v.available, price: v.price ? v.price / 100 : null };
+  }
+
   async function check() {
     const now = Date.now();
     const list = watched(now);
@@ -95,7 +105,19 @@ function createLaunchWatch({ dataDir, getItems, notify }) {
     const found = []; // { it, p, shop }
     for (const { it, shops } of list) {
       for (const shop of shops) {
-        for (const p of await productsOf(shop)) {
+        const own = [];
+        if (shop !== POCKET) {
+          for (const u of [it.orderUrl, it.link]) {
+            const h = handleOf(u);
+            let o = ''; try { o = new URL(u).origin; } catch { /* not a URL */ }
+            if (h && o === shop && !own.some((x) => x.url.endsWith('/' + h))) {
+              const one = await shopifyProduct(shop, h).catch(() => null);
+              if (one) own.push(one);
+            }
+          }
+        }
+        const all = [...own, ...(await productsOf(shop)).filter((p) => !own.some((x) => x.url === p.url))];
+        for (const p of all) {
           if (p.available === false || !(sameProduct(it, p.url) || matches(it.name, p.title))) continue;
           const key = `${it.id}|${p.url}`;
           if (state.sent[key]) continue;
@@ -108,7 +130,12 @@ function createLaunchWatch({ dataDir, getItems, notify }) {
     save();
     if (!found.length) return;
     const esc = (s) => String(s ?? '').replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
-    const lines = found.map(({ p }) => `• <a href="${esc(p.url)}">${esc(p.title)}</a>${p.price ? ` — ¥${Number(p.price).toLocaleString('en-US')}` : ''}`);
+    // When the wish carries its own link to this product (e.g. a guessed restock-collection link), show that one too.
+    const lines = found.map(({ it, p }) => {
+      const mine = [it.orderUrl, it.link].find((u) => u && u !== p.url && handleOf(u) === handleOf(p.url));
+      return `• <a href="${esc(mine || p.url)}">${esc(p.title)}</a>${p.price ? ` — ¥${Number(p.price).toLocaleString('en-US')}` : ''}`
+        + (mine ? `\n   （<a href="${esc(p.url)}">原本商品頁</a>）` : '');
+    });
     const carts = {};
     for (const { p, shop } of found) if (p.variantId && p.available) (carts[shop] ||= new Set()).add(p.variantId);
     const cartLines = Object.entries(carts).map(([shop, ids]) =>
