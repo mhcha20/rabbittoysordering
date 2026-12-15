@@ -726,7 +726,7 @@ $('#cartAll').onclick = () => {
 const yen = (n) => (n ? ` ¥${Number(n).toLocaleString('en-US')}` : '');
 $('#latestBtn').onclick = async (ev) => {
   const typed = $('#cartUrl').value.trim();
-  const shop = /^https?:\/\//.test(typed) ? typed : 'https://chiikawamarket.jp';
+  const shop = /^https?:\/\//.test(typed) ? typed : $('#latestShop').value;
   const btn = $('#latestBtn');
   btn.disabled = true; btn.textContent = '睇緊…';
   try {
@@ -734,7 +734,13 @@ $('#latestBtn').onclick = async (ev) => {
     if (!r.ok) throw new Error(r.error);
     const kept = new Set([...document.querySelectorAll('#latestPick [data-url]:checked')].map((c) => c.dataset.url));
     $('#latestHead').textContent = `最新上架（${r.shop}，${r.products.length} 件）`;
-    $('#latestPick').innerHTML = r.products.map((p) => `
+    $('#latestOnly').hidden = !!r.noCart;
+    $('#latestPick').innerHTML = r.noCart ? r.products.map((p) => `
+    <a class="cartRow linkRow" href="${esc(p.url)}" target="_blank" rel="noopener">
+      <span class="cartTap">${p.image ? `<img src="${esc(p.image)}" alt="" loading="lazy">` : '<span class="noimg">🐰</span>'}
+        <span class="cartName">${esc(p.title)}</span></span>
+      <span class="go">${p.price ? `¥${Number(p.price).toLocaleString('en-US')} ` : ''}開 ↗</span>
+    </a>`).join('') || '<p class="meta">搵唔到商品。</p>' : r.products.map((p) => `
     <div class="cartRow${p.available ? '' : ' soldout'}">
       <label class="cartTap"><input type="checkbox" data-url="${esc(p.url)}"${kept.has(p.url) ? ' checked' : ''}>
         ${p.image ? `<img src="${esc(p.image)}" alt="" loading="lazy">` : '<span class="noimg">🐰</span>'}

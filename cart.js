@@ -179,11 +179,38 @@ async function findSiblings(url) {
   return { base, items };
 }
 
+// ちいかわぽけっとグッズストア draws its pages in the browser and keeps stock / variant ids private, so it gets a
+// plain list: the newest product pages from its public sitemap, with name, picture and price from each page.
+// No cart link (its terms ban bots). Pages already read are kept in memory, so a refresh only reads new ones.
+const POCKET = 'https://chiikawa-pocket-goods-store.com';
+const pocketCache = new Map();
+async function pocketLatest(limit = 30) {
+  const r = await get(`${POCKET}/sitemap.xml`, 'application/xml').catch(() => null);
+  if (!r?.ok) return { ok: false, error: '讀唔到ちいかわぽけっと嘅商品清單' };
+  const urls = [...new Set([...(await r.text()).matchAll(/<loc>(https:\/\/chiikawa-pocket-goods-store\.com\/products\/[0-9a-f]{16,})\/?<\/loc>/g)].map((m) => m[1]))]
+    .reverse().slice(0, limit); // newest are last in the sitemap
+  const todo = urls.filter((u) => !pocketCache.has(u));
+  for (let i = 0; i < todo.length; i += 5) {
+    await Promise.all(todo.slice(i, i + 5).map(async (u) => {
+      try {
+        const html = await (await get(u, 'text/html')).text();
+        const meta = (k) => (html.match(new RegExp(`<meta[^>]+property="og:${k}"[^>]+content="([^"]*)"`)) || [])[1] || '';
+        const title = meta('title').replace(/\s*\|\s*【公式】.*$/, '').replace(/&amp;/g, '&').trim();
+        const price = Number((html.match(/price\\*":\\*"(\d+(?:\.\d+)?)/) || [])[1]) || null;
+        if (title) pocketCache.set(u, { title, image: meta('image').replace(/&amp;/g, '&'), price });
+      } catch { /* try again next refresh */ }
+    }));
+  }
+  const products = urls.filter((u) => pocketCache.has(u)).map((u) => ({ url: u, ...pocketCache.get(u), available: null, noCart: true, tag: '' }));
+  return { ok: true, shop: new URL(POCKET).hostname, origin: POCKET, products, noCart: true };
+}
+
 // Newest products of a Shopify shop, for picking at a launch: today's (Japan date) new-release and
 // restock collections first (ちいかわマーケット names them <YYYYMMDD> and re<YYYYMMDD>), then the newest 250.
 async function latestProducts(raw) {
   let origin;
   try { origin = new URL(/^https?:\/\//.test(String(raw || '')) ? raw : 'https://' + (raw || 'chiikawamarket.jp')).origin; } catch { return { ok: false, error: '網址唔啱' }; }
+  if (origin === POCKET) return pocketLatest();
   const day = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10).replace(/-/g, '');
   const read = async (path, tag) => {
     try {

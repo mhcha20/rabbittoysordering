@@ -234,3 +234,9 @@ button.statBtn.on{border-color:var(--pink);box-shadow:0 0 0 2px var(--pink) inse
 .cartName .stock{font-style:normal;margin-right:3px}
 .cartName .stock.ok{color:#1a8a4a}
 .cartName .stock.no{color:var(--muted)}
+.latestRow{display:flex;gap:8px}
+.latestRow select{flex:none;max-width:45%;min-height:46px;font-size:15px}
+.latestRow button{flex:1}
+a.cartRow.linkRow{text-decoration:none;color:inherit}
+a.cartRow.linkRow .cartTap{flex:1;min-width:0;display:flex;align-items:center;gap:8px}
+a.cartRow.linkRow .go{flex:none;font-size:13px;color:var(--pink);font-weight:600;white-space:nowrap}
