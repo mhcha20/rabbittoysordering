@@ -738,7 +738,7 @@ $('#latestBtn').onclick = async (ev) => {
     <div class="cartRow${p.available ? '' : ' soldout'}">
       <label class="cartTap"><input type="checkbox" data-url="${esc(p.url)}"${kept.has(p.url) ? ' checked' : ''}>
         ${p.image ? `<img src="${esc(p.image)}" alt="" loading="lazy">` : '<span class="noimg">🐰</span>'}
-        <span class="cartName">${p.tag ? `<span class="tag">${esc(p.tag)}</span>` : ''}${esc(p.title)}<small>${p.available ? '有貨' : '未有貨／賣晒'}${yen(p.price)}${p.manyVariants ? '・有幾款' : ''}</small></span>
+        <span class="cartName"><em class="stock ${p.available ? 'ok' : 'no'}">${p.available ? '✅ 有貨' : '⏳ 未開賣／冇貨'}${yen(p.price)}${p.manyVariants ? '・有幾款' : ''}</em>${p.tag ? `<span class="tag">${esc(p.tag)}</span>` : ''}${esc(p.title)}</span>
       </label>
       <span class="qty"><button type="button" data-step="-1" aria-label="減少">−</button><b>1</b><button type="button" data-step="1" aria-label="增加">＋</button></span>
       <a class="small" href="${esc(p.url)}" target="_blank" rel="noopener" aria-label="打開商品頁">↗</a>
@@ -766,8 +766,10 @@ $('#cartRefresh').onclick = async () => {
         r.items.forEach((it, k) => {
           const name = rows[k].c.closest('.cartRow').querySelector('.cartName');
           let tag = name.querySelector('.stock');
-          if (!tag) { tag = document.createElement('em'); name.append(tag); }
-          tag.className = 'stock ' + (it.ok && it.available !== false ? 'ok' : 'no');
+          if (!tag) { tag = document.createElement('em'); name.prepend(tag); }
+          const ok = it.ok && it.available !== false;
+          tag.className = 'stock ' + (ok ? 'ok' : 'no');
+          name.closest('.cartRow').classList.toggle('soldout', !ok);
           tag.textContent = !it.ok ? '❌ 搵唔到' : it.available === false ? '⏳ 未開賣／冇貨' : `✅ 有貨${yen(it.price)}`;
         });
       }));
