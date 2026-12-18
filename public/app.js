@@ -12,8 +12,17 @@ const hkToday = () => new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 1
 const total = (it) => it.price * it.qty + it.shipping;
 
 // ---------- storage (server API, shared by every device) ----------
+// AI reads, cart and shop lookups change no data, so a dropped connection (common on LTE) is retried twice.
+const RETRY_SAFE = /^\/api\/(ai|cart|shop)\b/;
 async function api(method, url, body) {
-  const r = await fetch(url, { method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
+  const opts = { method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined };
+  let r;
+  for (let n = 0; ; n++) {
+    try { r = await fetch(url, opts); break; } catch (e) {
+      if (n >= 2 || !RETRY_SAFE.test(url)) throw e;
+      await new Promise((ok) => setTimeout(ok, 2000 * (n + 1)));
+    }
+  }
   if (!r.ok) throw new Error(`${r.status} ${await r.text()}`);
   return r.json();
 }
@@ -524,6 +533,7 @@ function aiError(err) {
   $('#aiBusy').close();
   let msg = err.message || String(err);
   try { msg = JSON.parse(msg.replace(/^\d+ /, '')).error || msg; } catch { /* plain text */ }
+  if (err instanceof TypeError) msg = '網絡斷咗（試咗 3 次都連唔到）。請轉用 Wi-Fi 或者訊號好啲嘅地方再試。';
   alert('AI 分析失敗：' + msg);
 }
 function startDrafts(result, extraPhotos, { asOrder = false } = {}) {
