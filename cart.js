@@ -66,6 +66,7 @@ async function productPage(origin, path, handle) {
 
 async function lookup({ url, qty }) {
   const p = parseLink(url);
+  if (p && p.origin === POCKET) return { url, ok: false, error: 'ちいかわぽけっと 唔支援一次過買，請直接開商品頁撳「カートに入れる」' };
   if (!p) return { url, ok: false, error: '唔係 Shopify 商品連結（網址要有 /products/）' };
   const n = Math.max(1, Math.min(99, parseInt(qty, 10) || 1));
   try {

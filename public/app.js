@@ -689,6 +689,11 @@ async function cartDrop(id, row) {
 async function cartAdd() {
   const url = $('#cartUrl').value.trim();
   if (!url) { $('#cartUrl').focus(); return; }
+  if (/chiikawa-pocket-goods-store\.com/.test(url)) {
+    alert('ちいかわぽけっと 用唔到「一次過買」：佢冇得一條連結放入購物車。\n請直接開商品頁，揀款式再撳「カートに入れる」。');
+    window.open(url, '_blank', 'noopener');
+    return;
+  }
   const dup = items.find((x) => kindOf(x) === 'wish' && x.status !== '已放棄' && x.orderUrl === url);
   const btn = $('#cartAddBtn');
   btn.disabled = true; btn.textContent = '搵緊…';
