@@ -900,19 +900,30 @@ $('#receiptFile').onchange = async (e) => {
 // backup for lines the AI left unmatched: same name once shop prefixes / brackets / spaces are dropped
 const normName = (s) => String(s || '').normalize('NFKC').replace(/[<＜][^>＞]*[>＞]/g, '').replace(/\d{4}年\d{1,2}月(発売|発送)?予定/g, '')
   .replace(/[【】\[\]「」『』()（）\s・･]/g, '').toLowerCase();
+// Same product: equal once normalised, or one name is the other plus a translation tacked on the end.
+function sameName(a, b) {
+  a = normName(a); b = normName(b);
+  return a.length >= 6 && b.length >= 6 && (a === b || a.startsWith(b) || b.startsWith(a));
+}
+// Orders already bought (not cancelled) with this name: buying the same item again on another receipt
+// copies that order's name, photos and links into a new order ("copy:<id>").
+const boughtLike = (name) => items.filter((x) => kindOf(x) === 'order' && x.status !== '已取消' && sameName(x.name, name));
 function autoMatch(lines) {
   const used = new Set(lines.map((l) => l.matchId).filter(Boolean));
   for (const l of lines) {
     if (l.matchId) continue;
-    const n = normName(l.name);
-    const w = n && liveWishes().find((x) => !used.has(x.id) && normName(x.name) === n);
-    if (w) { l.matchId = w.id; used.add(w.id); }
+    const w = liveWishes().find((x) => !used.has(x.id) && sameName(x.name, l.name));
+    if (w) { l.matchId = w.id; used.add(w.id); continue; }
+    const o = boughtLike(l.name)[0];
+    if (o) l.matchId = 'copy:' + o.id;
   }
 }
 function rcptRowHtml(line, i) {
-  const w = items.find((x) => x.id === line.matchId);
+  const w = items.find((x) => x.id === String(line.matchId || '').replace(/^copy:/, ''));
+  const bought = boughtLike(line.name);
   const opts = '<option value="">➕ 想預訂冇呢件：新增做新訂單</option>' +
-    liveWishes().map((x) => `<option value="${esc(x.id)}" ${x.id === line.matchId ? 'selected' : ''}>對返：${esc(x.name.slice(0, 60))}</option>`).join('');
+    liveWishes().map((x) => `<option value="${esc(x.id)}" ${x.id === line.matchId ? 'selected' : ''}>對返：${esc(x.name.slice(0, 60))}</option>`).join('') +
+    (bought.length ? `<optgroup label="已經買過（照抄相同資料開新訂單）">${bought.map((x) => `<option value="copy:${esc(x.id)}" ${'copy:' + x.id === line.matchId ? 'selected' : ''}>🔁 再買：${esc(x.name.slice(0, 50))}${x.orderNo ? `（${esc(x.orderNo)}）` : ''}</option>`).join('')}</optgroup>` : '');
   return `<div class="cartRow rcptRow" data-i="${i}">
     <label class="cartTap"><input type="checkbox" data-rc="${i}" ${line.pick !== false ? 'checked' : ''}>
       ${w?.photos?.[0] ? `<img src="${esc(w.photos[0])}" alt="" loading="lazy">` : '<span class="noimg">🧾</span>'}
@@ -940,7 +951,7 @@ $('#rcptList').addEventListener('change', (e) => {
     const i = +sel.dataset.rm;
     rcpt.r.lines[i].matchId = sel.value;
     // the same wish item can only be used once
-    if (sel.value) rcpt.r.lines.forEach((l, j) => { if (j !== i && l.matchId === sel.value) l.matchId = ''; });
+    if (sel.value && !sel.value.startsWith('copy:')) rcpt.r.lines.forEach((l, j) => { if (j !== i && l.matchId === sel.value) l.matchId = ''; });
     document.querySelectorAll('#rcptList [data-rc]').forEach((c, j) => { rcpt.r.lines[j].pick = c.checked; });
     rcpt.r.lines[i].pick = true;
     $('#rcptList').innerHTML = rcpt.r.lines.map(rcptRowHtml).join('');
@@ -959,7 +970,11 @@ $('#rcptForm').addEventListener('submit', async (e) => {
   try {
     for (const [k, line] of picked.entries()) {
       btn.textContent = `儲存緊 ${k + 1}/${picked.length}…`;
-      const base = items.find((x) => x.id === line.matchId) || { ...blankItem('order'), name: line.name };
+      const src = String(line.matchId || '').startsWith('copy:') && items.find((x) => 'copy:' + x.id === line.matchId);
+      const base = src
+        ? { ...blankItem('order'), name: src.name, platform: src.platform, orderUrl: src.orderUrl || '', link: src.link || '', photos: [...(src.photos || [])],
+            delivery: src.delivery || '', shipDate: src.shipDate || '', currency: src.currency }
+        : items.find((x) => x.id === line.matchId) || { ...blankItem('order'), name: line.name };
       const draft = {
         ...base, kind: 'order', status: '已下單',
         orderNo: r.orderNo || base.orderNo || '', orderDate: /^\d{4}-\d{2}-\d{2}$/.test(r.orderDate) ? r.orderDate : hkToday(),
