@@ -131,7 +131,9 @@ function createLaunchWatch({ dataDir, getItems, notify }) {
     if (!found.length) return;
     const esc = (s) => String(s ?? '').replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
     // When the wish carries its own link to this product (e.g. a guessed restock-collection link), show that one too.
-    const lines = found.map(({ it, p }) => {
+    // Several wishes can match the same product: list each product once.
+    const seenUrl = new Set();
+    const lines = found.filter(({ p }) => !seenUrl.has(p.url) && seenUrl.add(p.url)).map(({ it, p }) => {
       const mine = [it.orderUrl, it.link].find((u) => u && u !== p.url && handleOf(u) === handleOf(p.url));
       return `• <a href="${esc(mine || p.url)}">${esc(p.title)}</a>${p.price ? ` — ¥${Number(p.price).toLocaleString('en-US')}` : ''}`
         + (mine ? `\n   （<a href="${esc(p.url)}">原本商品頁</a>）` : '');
